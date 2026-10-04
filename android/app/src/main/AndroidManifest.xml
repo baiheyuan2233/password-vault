@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  密码箱 · 应用清单  v4.1
+  ============================================================
+  权限只有一条：USE_BIOMETRIC（指纹 / 面容解锁）。
+  它不涉及网络，也不涉及任何数据读取，只是允许系统弹出生物识别对话框。
+
+  【依然没有 INTERNET 权限，而且是被强制保证的】
+  下面显式声明了 tools:node="remove"。意思是：就算将来某个依赖库
+  偷偷带进了联网权限，构建时也会被强制从合并清单里剔掉，装出来的包
+  里绝不会有它。没有 INTERNET 权限，安卓内核就不会给这个进程分配
+  网络 socket —— 应用在物理上无法把密码发出去，代码写错也不行。
+  ============================================================
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 唯一权限：仅用于调用系统自带的指纹 / 面容验证界面 -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- 生物识别库为兼容 Android 9 及以下会带进这个旧权限。
+         我们最低支持 Android 10（minSdk 29），那条老路径永远不会走到，
+         所以在合并清单时把它移除，让权限列表保持只有一条。 -->
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
+
+    <!-- 强制保证无网络能力：无论谁带进来，构建时一律剔除 -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" tools:node="remove" />
+
+    <application
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="false"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:theme="@style/VaultTheme"
+        tools:targetApi="34">
+
+        <!--
+          taskAffinity="" + allowTaskReparenting=false：
+          防止「任务劫持」这类攻击 —— 恶意应用不能把这个界面
+          拽进它自己的任务栈里，再叠一层假界面骗你输入主密码。
+          这是 StrandHogg 类漏洞的标准防护写法。
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:allowTaskReparenting="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode|smallestScreenSize|screenLayout"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
+            android:excludeFromRecents="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 仅用于把加密备份文件以 content:// 形式临时授权给其他 App 读取。
+             exported=false 意味着别的应用无法主动访问它。
+             项目自带实现，不依赖 androidx，因此清单里不会被动带进任何权限。 -->
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="${applicationId}.shareprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <receiver android:name=".ShareChosenReceiver" android:exported="false" />
+
+    </application>
+
+</manifest>

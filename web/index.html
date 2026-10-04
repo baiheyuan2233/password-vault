@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="xuan">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+<!-- ============================================================
+     内容安全策略（CSP）
+     这是挡"数据被偷偷发走"的最后一道闸：
+       connect-src 'none'  禁止 fetch / XHR / WebSocket / sendBeacon
+                            —— 就算哪天真被注入了一段脚本，它也没有
+                               减少被注入脚本外发数据的通道
+       script-src 'self'   只允许加载自己的 app.js，不许内联脚本、
+                           不许 eval、不许任何外站脚本
+       base-uri 'none'     防止注入 <base> 改写相对地址
+       form-action 'none'  表单永远不能提交到任何地方
+       object-src 'none'   禁掉 <object>/<embed> 这类老式执行入口
+     安卓版还会额外由外壳下发同名响应头（响应头比 meta 更硬，
+     注入的内容删不掉它）。
+     ============================================================ -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; media-src 'none'" />
+<meta name="referrer" content="no-referrer" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#f4f1e9" id="meta-theme-color" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="密码箱" />
+<meta name="description" content="本地加密的密码管理器，数据只保存在你自己的设备上。" />
+<title>密码箱 · 本地加密</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ============================================================
+     图标库：全部为线性 SVG，不用 emoji（emoji 是 AI 味的主要来源之一）
+     ============================================================ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="9.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.2" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.8" cy="12" r="1.5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6.2 6.2 12 6.2 21.5 12 21.5 12 17.8 17.8 12 17.8 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.7"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3.5 3.5l17 17"/><path d="M10.4 6.4A9.6 9.6 0 0 1 12 6.2c5.8 0 9.5 5.8 9.5 5.8a17.8 17.8 0 0 1-3.2 3.7"/><path d="M6.6 7.7C3.8 9.3 2.5 12 2.5 12s3.7 5.8 9.5 5.8c1 0 1.9-.15 2.7-.4"/><path d="M9.9 10.1a3 3 0 0 0 4.1 4.1"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.6" cy="8.6" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="15.4" cy="15.4" r="1.2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.4c0 4.6-3.1 8-7.5 9.6-4.4-1.6-7.5-5-7.5-9.6V6Z"/><path d="M9.2 12.1l2 2 3.6-3.9"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><circle cx="8.2" cy="10" r="1.1"/><circle cx="12" cy="7.8" r="1.1"/><circle cx="15.8" cy="10" r="1.1"/><circle cx="12" cy="16.2" r="1.1"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M21.2 12h-3M5.8 12h-3M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1M18.5 18.5l-2.1-2.1M7.6 7.6L5.5 5.5"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7"/><path d="M6.5 7l.9 11.4A1.7 1.7 0 0 0 9.1 20h5.8a1.7 1.7 0 0 0 1.7-1.6L17.5 7"/><path d="M10.5 11v5M13.5 11v5"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M4 9h9.5a5.5 5.5 0 0 1 0 11H8"/><path d="M7.5 5.5L4 9l3.5 3.5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 19.5h15"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5v-11"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4.5 19.5h15"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="17.5" cy="6.5" r="2.6"/><circle cx="6.5" cy="12" r="2.6"/><circle cx="17.5" cy="17.5" r="2.6"/><path d="M8.8 10.8l6.4-3.1M8.8 13.2l6.4 3.1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.5 4.4L19 7.4"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9.5 5.5l6.5 6.5-6.5 6.5"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v4.6a3 3 0 0 0 5.5 1.6"/><path d="M16 12a4 4 0 1 1-4-4"/></symbol>
+  <symbol id="i-fingerprint" viewBox="0 0 24 24"><path d="M4.5 11.5a7.5 7.5 0 0 1 15 0"/><path d="M7.5 13.5a4.5 4.5 0 0 1 9 0v3"/><path d="M10.5 14.5a1.5 1.5 0 0 1 3 0v4"/><path d="M12 11.5v1"/><path d="M4.5 15.5v2"/><path d="M19.5 15.5v2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 0 0 6.3 6.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 12.5A8 8 0 0 0 17.7 17.7L20 15.5"/><path d="M20 20v-4.5h-4.5"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="M10.9 11.1L19 3"/><path d="M16.4 5.6l2.4 2.4"/><path d="M14.4 7.6l2.4 2.4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4.2L20.6 19.4H3.4Z"/><path d="M12 9.8v4.2M12 16.8h.01"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.2A2.2 2.2 0 0 1 6.2 3H19v14.6H6.2A2.2 2.2 0 0 0 4 19.8Z"/><path d="M4 19.8V5.2"/><path d="M8 7.6h7M8 11h5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5Z"/><path d="M13.5 3v5.5H19"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.5 13.5h4l1.4 2.4h6.2l1.4-2.4h4"/><path d="M5.6 4.5h12.8l2.1 9v4.5a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2V13.5Z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19.5v-15"/><path d="M6 10l6-5.5 6 5.5"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1.2"/><path d="M5.2 8.5V18a1.8 1.8 0 0 0 1.8 1.8h10a1.8 1.8 0 0 0 1.8-1.8V8.5"/><path d="M10 12.6h4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 3.8a5.1 5.1 0 0 0-5.1 5.1v3.3L5.4 16h13.2l-1.5-3.8V8.9A5.1 5.1 0 0 0 12 3.8Z"/><path d="M10 19.4a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4.4l2.45 5.05 5.55.75-4.05 3.8 1 5.5L12 16.9l-4.95 2.6 1-5.5-4.05-3.8 5.55-.75Z"/></symbol>
+  <symbol id="i-cloud-off" viewBox="0 0 24 24"><path d="M4 4l16 16"/><path d="M7.6 7.4A5 5 0 0 1 17 10.2h.6a3.6 3.6 0 0 1 2.4 6.2"/><path d="M17.4 17.6H7.2A3.7 3.7 0 0 1 6.4 10.3"/></symbol>
+  <symbol id="i-shield-off" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.4a10 10 0 0 1-.9 4.1"/><path d="M17.3 18.2A11 11 0 0 1 12 21c-4.4-1.6-7.5-5-7.5-9.6V6l2-.8"/><path d="M3.5 3.5l17 17"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2.2"/><path d="M10.5 5.6h3"/><path d="M4 3.5l16 17"/></symbol>
+  <symbol id="i-bug" viewBox="0 0 24 24"><rect x="7.5" y="7.5" width="9" height="11" rx="4.5"/><path d="M9.5 7.5V6a2.5 2.5 0 0 1 5 0v1.5"/><path d="M3.8 11h3.7M16.5 11h3.7M3.8 16h3.7M16.5 16h3.7M7.9 5.6L6.2 4M16.1 5.6L17.8 4"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.5v7"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></symbol>
+</defs></svg>
+
+<div id="app">
+
+  <!-- ==================== 锁屏 / 初次设置 ==================== -->
+  <section id="screen-lock" class="screen lock">
+    <div class="lock-card">
+      <div class="lock-logo">
+        <svg class="ic ic-lg"><use href="#i-lock"/></svg>
+      </div>
+      <h1 class="lock-title">密码箱</h1>
+      <p class="lock-sub" id="lock-sub">设一个主密码，用来锁住你所有的密码</p>
+
+      <form id="lock-form" autocomplete="off" novalidate>
+        <div class="field">
+          <input id="pw1" type="password" placeholder="主密码" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <button type="button" class="eye" data-target="pw1" aria-label="显示或隐藏密码">
+            <svg class="ic ic-sm"><use href="#i-eye"/></svg>
+          </button>
+        </div>
+        <div class="field" id="pw2-field">
+          <input id="pw2" type="password" placeholder="再输入一次确认" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <button type="button" class="eye" data-target="pw2" aria-label="显示或隐藏密码">
+            <svg class="ic ic-sm"><use href="#i-eye"/></svg>
+          </button>
+        </div>
+
+        <div class="strength hidden" id="strength">
+          <div class="strength-bar"><span id="strength-fill"></span></div>
+          <div class="strength-text" id="strength-text"></div>
+        </div>
+
+        <p class="form-error hidden" id="lock-error"></p>
+        <button type="submit" class="btn btn-primary btn-block" id="lock-submit">创建密码箱</button>
+      </form>
+
+      <button type="button" class="btn btn-bio hidden" id="lock-bio">
+        <svg class="ic ic-sm"><use href="#i-fingerprint"/></svg>
+        <span>用指纹 / 面容解锁</span>
+      </button>
+
+      <button type="button" class="btn btn-soft btn-block hidden" id="lock-restore">
+        <svg class="ic ic-sm"><use href="#i-upload"/></svg>
+        从备份恢复
+      </button>
+
+      <button type="button" class="btn btn-skip hidden" id="lock-skip">
+        暂时跳过，先不设主密码
+      </button>
+
+      <div class="lock-foot">
+        <p class="lock-tip" id="lock-tip">请记牢主密码，并定期导出加密备份。</p>
+        <p class="offline-badge hidden" id="offline-badge">这个应用没申请联网权限，系统不让它联网</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 主界面 ==================== -->
+  <section id="screen-main" class="screen main hidden">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="ic ic-sm"><use href="#i-lock"/></svg>
+        <h1>密码箱</h1>
+      </div>
+      <div class="topbar-actions">
+        <button class="tb-btn primary" id="btn-add" aria-label="新增密码">
+          <svg class="ic ic-sm"><use href="#i-plus"/></svg>新增
+        </button>
+        <button class="tb-btn" id="btn-more" aria-haspopup="dialog">
+          <svg class="ic ic-sm"><use href="#i-more"/></svg>更多
+        </button>
+      </div>
+    </header>
+
+    <!-- 多窗口提示条（v4.2.3）
+         同一个网站开两个窗口时，两个窗口各拿一份数据在手里。
+         落盘是"整块覆盖"，所以后写的那一窗口会把先写的那一窗口
+         整段改动抹掉 —— 而且悄无声息。这条横幅就是把那件事说出来：
+         本窗口已经过期，别在这个窗口上改。 -->
+    <div class="stale-bar hidden" id="stale-bar" role="status">
+      <svg class="ic ic-sm"><use href="#i-shield"/></svg>
+      <span class="stale-text" id="stale-text">另一个窗口改过这份数据了，本页显示的可能不是最新的</span>
+      <button class="text-btn accent" id="stale-reload">重新加载</button>
+    </div>
+
+    <div class="searchbar">
+      <svg class="ic ic-sm"><use href="#i-search"/></svg>
+      <input id="search" type="search" placeholder="搜索名称、用户名、账号、邮箱…" autocomplete="off" />
+      <button class="clear-btn hidden" id="search-clear" aria-label="清除搜索">
+        <svg class="ic ic-sm"><use href="#i-close"/></svg>
+      </button>
+    </div>
+
+    <div class="filterbar" id="filterbar"></div>
+    <div class="stats" id="stats"></div>
+    <main class="list" id="list"></main>
+  </section>
+
+</div>
+
+<!-- ==================== 首次欢迎（介绍优势） ==================== -->
+<div class="sheet hidden" id="sheet-welcome">
+  <div class="sheet-backdrop"></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <span></span>
+      <h2>欢迎使用密码箱</h2>
+      <span></span>
+    </div>
+    <div class="sheet-body" id="welcome-body"></div>
+  </div>
+</div>
+
+<!-- ==================== 功能菜单 ==================== -->
+<div class="sheet hidden" id="sheet-menu">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel compact">
+    <div class="sheet-head">
+      <span></span>
+      <h2>功能</h2>
+      <button class="text-btn" data-close>关闭</button>
+    </div>
+    <div class="sheet-body" id="menu-list"></div>
+  </div>
+</div>
+
+<!-- ==================== 首次使用引导 ==================== -->
+<div class="sheet hidden" id="sheet-guide">
+  <div class="sheet-backdrop"></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <button class="text-btn back-btn hidden" data-back>返回</button>
+      <h2>快速上手</h2>
+      <span></span>
+    </div>
+    <div class="sheet-body">
+      <p class="s-desc" style="margin:0 0 6px">三步开始使用，之后可在设置中重新查看。</p>
+      <div id="guide-list"></div>
+      <label class="switch wide"><input type="checkbox" id="guide-dismiss" /><span>下次不再自动显示</span></label>
+      <button class="btn btn-primary btn-block" id="guide-ok" style="margin-top:14px">开始使用</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 编辑弹层 ==================== -->
+<div class="sheet hidden" id="sheet-edit">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <button class="text-btn" data-close>取消</button>
+      <h2 id="edit-heading">新增密码</h2>
+      <button class="text-btn accent" id="edit-save">保存</button>
+    </div>
+    <div class="sheet-body">
+
+      <div class="input-group">
+        <span class="label">名称 <em>*</em></span>
+        <div class="field">
+          <input id="edit-title" type="text" placeholder="例如：微信 / 学校教务系统" />
+          <button type="button" class="mini-btn copy" data-copy="edit-title" aria-label="复制名称"><svg class="ic ic-sm"><use href="#i-copy"/></svg></button>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <span class="label">用户名</span>
+        <div class="field">
+          <input id="edit-username" type="text" placeholder="例如：tong2026" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <button type="button" class="mini-btn copy" data-copy="edit-username" aria-label="复制用户名"><svg class="ic ic-sm"><use href="#i-copy"/></svg></button>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <span class="label">账号</span>
+        <div class="field">
+          <input id="edit-account" type="text" placeholder="登录用的账号 / 学号 / ID" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <button type="button" class="mini-btn copy" data-copy="edit-account" aria-label="复制账号"><svg class="ic ic-sm"><use href="#i-copy"/></svg></button>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <span class="label">密码</span>
+        <div class="field password-field">
+          <input id="edit-password" type="password" placeholder="输入密码，或在下方随机生成" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <textarea id="edit-password-visible" class="hidden" rows="2" wrap="soft" aria-label="可见密码" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+          <button type="button" class="eye" data-target="edit-password" aria-label="显示或隐藏密码"><svg class="ic ic-sm"><use href="#i-eye"/></svg></button>
+        </div>
+        <div class="strength slim" id="edit-strength-wrap">
+          <div class="strength-bar"><span id="edit-strength-fill"></span></div>
+        </div>
+        <div class="password-actions">
+          <button type="button" class="btn btn-soft" id="edit-generate"><svg class="ic ic-sm"><use href="#i-dice"/></svg>随机生成</button>
+          <button type="button" class="text-btn" id="edit-rules-toggle" aria-expanded="false" aria-controls="edit-generator-rules">生成规则 <span aria-hidden="true">⌄</span></button>
+          <button type="button" class="mini-btn copy" data-copy="edit-password" aria-label="复制密码"><svg class="ic ic-sm"><use href="#i-copy"/></svg></button>
+        </div>
+        <div id="edit-generator-rules" class="generator-rules hidden">
+          <div class="gen-row"><label class="label" for="edit-gen-length">长度</label><input type="range" id="edit-gen-length" min="6" max="64" value="18" /><output id="edit-gen-length-out">18</output></div>
+          <div class="gen-toggles">
+            <label class="switch"><input type="checkbox" id="edit-gen-upper" checked /><span>大写 A-Z</span></label>
+            <label class="switch"><input type="checkbox" id="edit-gen-lower" checked /><span>小写 a-z</span></label>
+            <label class="switch"><input type="checkbox" id="edit-gen-digits" checked /><span>数字 0-9</span></label>
+            <label class="switch"><input type="checkbox" id="edit-gen-symbols" checked /><span>符号</span></label>
+            <label class="switch wide"><input type="checkbox" id="edit-gen-nosimilar" /><span>避开易混字符 0Oo1lI</span></label>
+          </div>
+          <label class="rule-label" for="edit-gen-symbols-text">允许的符号</label>
+          <div class="field"><input id="edit-gen-symbols-text" type="text" value="!@#$%^&amp;*()-_=+[]{};:,.?/~" spellcheck="false" autocapitalize="off" autocorrect="off" /></div>
+          <label class="rule-label" for="edit-gen-exclude">排除的字符</label>
+          <div class="field"><input id="edit-gen-exclude" type="text" placeholder="例如：空格、引号或网站不允许的字符" spellcheck="false" autocapitalize="off" autocorrect="off" /></div>
+          <p class="s-desc">每种已选类型至少包含一个字符。调整规则后，再点击生成。</p>
+          <p class="err" id="edit-gen-error" role="alert"></p>
+          <button type="button" class="btn btn-primary btn-block" id="edit-gen-apply">按规则生成并填入</button>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <span class="label">关联手机号</span>
+        <div class="field">
+          <input id="edit-phone" type="tel" placeholder="例如：138 0000 1111" inputmode="tel" />
+          <button type="button" class="mini-btn copy" data-copy="edit-phone" aria-label="复制手机号"><svg class="ic ic-sm"><use href="#i-copy"/></svg></button>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <span class="label">关联邮箱</span>
+        <div class="field">
+          <input id="edit-email" type="email" placeholder="例如：tong@qq.com" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email" />
+          <button type="button" class="mini-btn copy" data-copy="edit-email" aria-label="复制邮箱"><svg class="ic ic-sm"><use href="#i-copy"/></svg></button>
+        </div>
+        <button type="button" class="suffix-toggle text-btn" id="edit-email-suffix" aria-expanded="false" aria-controls="email-suffix-panel">选择邮箱后缀 <span aria-hidden="true">⌄</span></button>
+        <div class="suffix-panel hidden" id="email-suffix-panel"></div>
+      </div>
+
+      <div class="input-group">
+        <span class="label">密码类别</span>
+        <div class="chips" id="edit-cat-chips"></div>
+        <div class="field hidden" id="edit-cat-custom-wrap">
+          <input id="edit-cat-custom" type="text" placeholder="输入自定义类别名称，回车确认" />
+          <button type="button" class="mini-btn" id="edit-cat-custom-ok" aria-label="确认类别"><svg class="ic ic-sm"><use href="#i-check"/></svg></button>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <span class="label">相关网址</span>
+        <div class="field">
+          <input id="edit-url" type="url" placeholder="例如：wx.qq.com" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" />
+          <button type="button" class="mini-btn" id="edit-url-open" aria-label="打开网址"><svg class="ic ic-sm"><use href="#i-external"/></svg></button>
+          <button type="button" class="mini-btn copy" data-copy="edit-url" aria-label="复制网址"><svg class="ic ic-sm"><use href="#i-copy"/></svg></button>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <span class="label">备注</span>
+        <div class="field align-top">
+          <textarea id="edit-note" rows="3" placeholder="密保问题、备用邮箱、注册日期等"></textarea>
+          <button type="button" class="mini-btn copy" data-copy="edit-note" aria-label="复制备注"><svg class="ic ic-sm"><use href="#i-copy"/></svg></button>
+        </div>
+      </div>
+
+      <button class="btn btn-soft btn-block" id="edit-copy-all">
+        <svg class="ic ic-sm"><use href="#i-copy"/></svg> 复制这条的全部信息
+      </button>
+      <button class="btn btn-danger-ghost hidden" id="edit-delete">
+        <svg class="ic ic-sm"><use href="#i-trash"/></svg> 删除这条密码
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 生成器弹层 ==================== -->
+<div class="sheet hidden" id="sheet-generator">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel compact">
+    <div class="sheet-head">
+      <button class="text-btn back-btn hidden" data-back>返回</button>
+      <h2>密码生成器</h2>
+      <button class="text-btn" data-close>关闭</button>
+    </div>
+    <div class="sheet-body">
+      <div class="gen-output">
+        <code id="gen-result">…</code>
+        <button class="mini-btn" id="gen-copy" aria-label="复制生成的密码"><svg class="ic ic-sm"><use href="#i-copy"/></svg></button>
+      </div>
+      <div class="gen-strength" id="gen-strength"></div>
+
+      <div class="gen-row">
+        <span class="label">长度</span>
+        <input type="range" id="gen-length" min="6" max="64" value="18" />
+        <output id="gen-length-out">18</output>
+      </div>
+
+      <div class="gen-toggles">
+        <label class="switch"><input type="checkbox" id="gen-upper" checked /><span>大写 A-Z</span></label>
+        <label class="switch"><input type="checkbox" id="gen-lower" checked /><span>小写 a-z</span></label>
+        <label class="switch"><input type="checkbox" id="gen-digits" checked /><span>数字 0-9</span></label>
+        <label class="switch"><input type="checkbox" id="gen-symbols" checked /><span>符号 !@#$</span></label>
+        <label class="switch"><input type="checkbox" id="gen-nosimilar" /><span>避开易混字符 0Oo1lI</span></label>
+      </div>
+
+      <div class="gen-presets">
+        <button class="chip" data-preset="easy">12 位 · 字母数字</button>
+        <button class="chip" data-preset="normal">16 位 · 混合大小写</button>
+        <button class="chip" data-preset="strong">20 位 · 含符号</button>
+        <button class="chip" data-preset="max">32 位 · 含符号</button>
+      </div>
+      <label class="rule-label" for="gen-symbols-text">允许的符号</label>
+      <div class="field"><input id="gen-symbols-text" type="text" value="!@#$%^&amp;*()-_=+[]{};:,.?/~" spellcheck="false" autocapitalize="off" autocorrect="off" /></div>
+      <label class="rule-label" for="gen-exclude">排除的字符</label>
+      <div class="field"><input id="gen-exclude" type="text" placeholder="输入不允许出现的字符" spellcheck="false" autocapitalize="off" autocorrect="off" /></div>
+
+      <button class="btn btn-primary btn-block" id="gen-regen">
+        <svg class="ic ic-sm"><use href="#i-refresh"/></svg> 换一个
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 主题弹层 ==================== -->
+<div class="sheet hidden" id="sheet-theme">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel compact">
+    <div class="sheet-head">
+      <button class="text-btn back-btn hidden" data-back>返回</button>
+      <h2>外观</h2>
+      <button class="text-btn" data-close>关闭</button>
+    </div>
+    <div class="sheet-body">
+      <div class="theme-group-title" id="theme-title-solid">纯色</div>
+      <div class="theme-grid" id="theme-grid"></div>
+      <div class="theme-group-title" id="theme-title-pattern">带纹理</div>
+      <div class="theme-grid" id="theme-grid-pattern"></div>
+      <label class="switch wide"><input type="checkbox" id="set-follow-system" /><span>跟随系统的深色 / 浅色设置</span></label>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 安全体检弹层 ==================== -->
+<div class="sheet hidden" id="sheet-health">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <button class="text-btn back-btn hidden" data-back>返回</button>
+      <h2>安全体检</h2>
+      <button class="text-btn" data-close>关闭</button>
+    </div>
+    <div class="sheet-body" id="health-body"></div>
+  </div>
+</div>
+
+<!-- ==================== 回收站弹层 ==================== -->
+<div class="sheet hidden" id="sheet-trash">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <button class="text-btn back-btn hidden" data-back>返回</button>
+      <h2>回收站</h2>
+      <button class="text-btn" data-close>关闭</button>
+    </div>
+    <div class="sheet-body" id="trash-body"></div>
+  </div>
+</div>
+
+<!-- ==================== 备份与快照弹层 ==================== -->
+<div class="sheet hidden" id="sheet-backup">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <button class="text-btn back-btn hidden" data-back>返回</button>
+      <h2>备份与恢复</h2>
+      <button class="text-btn" data-close>关闭</button>
+    </div>
+    <div class="sheet-body" id="backup-body"></div>
+  </div>
+</div>
+
+<!-- ==================== 版本存档弹层 ==================== -->
+<div class="sheet hidden" id="sheet-archive">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <button class="text-btn back-btn hidden" data-back>返回</button>
+      <h2>版本存档</h2>
+      <button class="text-btn" data-close>关闭</button>
+    </div>
+    <div class="sheet-body" id="archive-body"></div>
+  </div>
+</div>
+
+<!-- ==================== 备份预览小窗 ==================== -->
+<div class="sheet hidden" id="sheet-preview">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <button class="text-btn back-btn hidden" data-back>返回</button>
+      <h2>版本预览</h2>
+      <button class="text-btn" data-close>关闭</button>
+    </div>
+    <div class="sheet-body" id="preview-body"></div>
+  </div>
+</div>
+
+<!-- ==================== 主密码提醒设置 ==================== -->
+<div class="sheet hidden" id="sheet-remind">
+  <div class="sheet-backdrop"></div>
+  <div class="sheet-panel compact">
+    <div class="sheet-head">
+      <span></span>
+      <h2 id="remind-title">主密码提醒</h2>
+      <span></span>
+    </div>
+    <div class="sheet-body" id="remind-body"></div>
+  </div>
+</div>
+
+<!-- ==================== 设置弹层 ==================== -->
+<div class="sheet hidden" id="sheet-settings">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <button class="text-btn back-btn hidden" data-back>返回</button>
+      <h2>设置</h2>
+      <button class="text-btn" data-close>关闭</button>
+    </div>
+    <div class="sheet-body">
+
+      <div class="group-title">外观</div>
+      <button class="setting-btn" id="set-theme-entry">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-palette"/></svg><b>主题外观</b></span>
+        <span class="chev" id="set-theme-name">宣纸 ›</span>
+      </button>
+      <div class="setting-item">
+        <div class="s-text">
+          <div class="s-title">字体大小</div>
+          <div class="s-desc">调整整个界面的文字大小</div>
+        </div>
+        <select id="set-fontscale">
+          <option value="0.92">小</option>
+          <option value="1" selected>标准</option>
+          <option value="1.1">大</option>
+          <option value="1.22">特大</option>
+        </select>
+      </div>
+
+      <div class="group-title">打开方式</div>
+      <div class="setting-item">
+        <div class="s-text">
+          <div class="s-title">启用主密码</div>
+          <div class="s-desc" id="set-usepw-desc">关闭后可直接打开，请确保设备锁屏安全</div>
+        </div>
+        <select id="set-usepw">
+          <option value="1" selected>开启</option>
+          <option value="0">关闭</option>
+        </select>
+      </div>
+      <div class="setting-item hidden" id="set-bio-row">
+        <div class="s-text">
+          <div class="s-title">指纹 / 面容解锁</div>
+          <div class="s-desc" id="set-bio-desc">用系统生物识别快捷解锁</div>
+        </div>
+        <select id="set-biometric">
+          <option value="0" selected>关闭</option>
+          <option value="1">开启</option>
+        </select>
+      </div>
+      <div class="setting-item" id="set-remind-row">
+        <div class="s-text">
+          <div class="s-title">提醒我设置主密码</div>
+          <div class="s-desc" id="set-remind-desc">尚未设置主密码时定期提醒</div>
+        </div>
+        <select id="set-pwremind">
+          <option value="0">不提醒</option>
+          <option value="7">每周</option>
+          <option value="30">每月</option>
+        </select>
+      </div>
+      <button class="setting-btn" id="set-changepw">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-key"/></svg><b>修改主密码</b></span>
+        <span class="chev">›</span>
+      </button>
+
+      <div class="group-title">安全</div>
+      <button class="setting-btn" id="set-security-entry">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-shield"/></svg>
+          <b>安全中心</b>
+          <span class="sb-note" id="set-security-note">查看防护状态与待处理事项</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+      <div class="setting-item" id="set-screenshot-row">
+        <div class="s-text">
+          <div class="s-title">防止截屏和录屏</div>
+          <div class="s-desc" id="set-screenshot-desc">请求系统隐藏截图、录屏与任务预览</div>
+        </div>
+        <select id="set-screenshot">
+          <option value="1" selected>开启</option>
+          <option value="0">关闭</option>
+        </select>
+      </div>
+      <div class="setting-item">
+        <div class="s-text">
+          <div class="s-title">切到后台立即锁定</div>
+          <div class="s-desc">返回应用时需要重新解锁</div>
+        </div>
+        <select id="set-lockhide">
+          <option value="1" selected>开启</option>
+          <option value="0">关闭</option>
+        </select>
+      </div>
+      <div class="setting-item">
+        <div class="s-text">
+          <div class="s-title">自动锁定</div>
+          <div class="s-desc">闲置后上锁，需要先启用主密码</div>
+        </div>
+        <select id="set-autolock">
+          <option value="30">30 秒</option>
+          <option value="60">1 分钟</option>
+          <option value="180">3 分钟</option>
+          <option value="300" selected>5 分钟</option>
+          <option value="600">10 分钟</option>
+          <option value="0">从不</option>
+        </select>
+      </div>
+      <div class="setting-item">
+        <div class="s-text">
+          <div class="s-title">复制后自动清空剪贴板</div>
+          <div class="s-desc">尝试清理本次复制内容，受系统权限限制</div>
+        </div>
+        <select id="set-clipclear">
+          <option value="0">不自动清空</option>
+          <option value="30">30 秒后</option>
+          <option value="60" selected>1 分钟后</option>
+          <option value="120">2 分钟后</option>
+        </select>
+      </div>
+      <button class="setting-btn" id="set-trash-entry">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-undo"/></svg>
+          <b>回收站</b>
+          <span class="sb-note" id="trash-count">找回删除或修改前的记录</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+
+      <div class="group-title">备份与恢复</div>
+      <button class="setting-btn" id="set-archive-entry">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-archive"/></svg>
+          <b>版本存档</b>
+          <span class="sb-note" id="set-archive-info">长期保留重要版本</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+      <button class="setting-btn" id="set-backup-entry">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-clock"/></svg>
+          <b>本机快照</b>
+          <span class="sb-note" id="set-snapshot-info">保存并恢复本机历史版本</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+      <div class="setting-item" id="set-snapshot-row">
+        <div class="s-text">
+          <div class="s-title">每日自动备份</div>
+          <div class="s-desc">当天首次使用时保存本机快照</div>
+        </div>
+        <select id="set-snapshot">
+          <option value="1" selected>开启</option>
+          <option value="0">关闭</option>
+        </select>
+      </div>
+      <div class="setting-item" id="set-snapkeep-row">
+        <div class="s-text">
+          <div class="s-title">快照保留多久</div>
+          <div class="s-desc" id="set-snapkeep-desc">过期的每日备份会自动清掉，标成永久存档的不受影响</div>
+        </div>
+        <select id="set-snapkeep">
+          <option value="7">1 周</option>
+          <option value="14">2 周</option>
+          <option value="30" selected>1 个月</option>
+          <option value="60">2 个月</option>
+          <option value="90">3 个月</option>
+        </select>
+      </div>
+      <button class="setting-btn" id="set-export">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-download"/></svg>
+          <b>导出加密备份</b>
+          <span class="sb-note">用备份时的主密码恢复</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+      <button class="setting-btn" id="set-share">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-share"/></svg>
+          <b>分享备份到其他应用</b>
+          <span class="sb-note">通过系统分享加密备份文件</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+      <button class="setting-btn" id="set-export-plain">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-file"/></svg>
+          <b>导出明文表格</b>
+          <span class="sb-note">未加密，请妥善保管</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+      <button class="setting-btn" id="set-import">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-upload"/></svg>
+          <b>从备份文件恢复</b>
+          <span class="sb-note">先预览，再选择合并或替换</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden />
+
+      <div class="group-title">关于</div>
+      <div class="about-box" id="about-box"></div>
+      <button class="setting-btn" id="set-guide">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-book"/></svg><b>再看一次功能说明</b></span>
+        <span class="chev">›</span>
+      </button>
+      <button class="setting-btn danger" id="set-wipe">
+        <span class="sb-left"><svg class="ic ic-sm"><use href="#i-trash"/></svg><b>清空所有数据</b></span>
+        <span class="chev">›</span>
+      </button>
+
+      <p class="version" id="version-line">密码箱 v4.3.3</p>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 安全中心 ==================== -->
+<div class="sheet hidden" id="sheet-security">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <button class="text-btn back-btn hidden" data-back>返回</button>
+      <h2>安全中心</h2>
+      <button class="text-btn accent" id="sec-recheck" aria-label="重新检查安全状态">刷新</button>
+    </div>
+    <div class="sheet-body" id="security-body"></div>
+  </div>
+</div>
+
+<!-- ==================== 修改主密码弹层 ==================== -->
+<div class="sheet hidden" id="sheet-masterpw">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel compact">
+    <div class="sheet-head">
+      <button class="text-btn" data-close>取消</button>
+      <h2 id="mp-heading">修改主密码</h2>
+      <button class="text-btn accent" id="mp-save">确定</button>
+    </div>
+    <div class="sheet-body">
+      <p class="s-desc" id="mp-desc" style="margin:0 0 14px"></p>
+      <div class="input-group">
+        <span class="label" id="mp-password-label">新主密码</span>
+        <div class="field">
+          <input id="mp-pw1" type="password" placeholder="至少 12 位，建议使用多个词组成的短句" autocomplete="new-password" />
+        </div>
+      </div>
+      <div class="input-group" id="mp-confirm-group">
+        <span class="label">再输入一次</span>
+        <div class="field">
+          <input id="mp-pw2" type="password" placeholder="确认" autocomplete="new-password" />
+        </div>
+      </div>
+      <div class="strength" id="mp-strength-wrap">
+        <div class="strength-bar"><span id="mp-strength-fill"></span></div>
+        <div class="strength-text" id="mp-strength-text"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 开启指纹解锁弹层 ==================== -->
+<div class="sheet hidden" id="sheet-bio">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel compact">
+    <div class="sheet-head">
+      <button class="text-btn" data-close>取消</button>
+      <h2>开启指纹解锁</h2>
+      <button class="text-btn accent" id="bio-save">开启</button>
+    </div>
+    <div class="sheet-body">
+      <p class="s-desc" style="margin:0 0 14px">
+        主密码会在本机加密保存，加密密钥由 Android 系统管理。
+        每次使用都需要通过受支持的指纹或面容验证。
+        请记住主密码：生物识别不可用时，仍可用主密码解锁。
+      </p>
+      <div class="input-group">
+        <span class="label">当前主密码</span>
+        <div class="field">
+          <input id="bio-pw" type="password" placeholder="输入主密码" autocomplete="current-password" />
+        </div>
+      </div>
+      <p class="s-desc" id="bio-err" style="color:var(--danger)"></p>
+
+      <div class="group-title">开了之后怎么用</div>
+      <div class="bio-help">
+        <div class="bio-step"><span class="bio-n">1</span><span>下次解锁时，点击「指纹 / 面容」并完成系统验证。</span></div>
+        <div class="bio-step"><span class="bio-n">2</span><span>验证失败时可改用主密码，请始终记住主密码。</span></div>
+        <div class="bio-step"><span class="bio-n">3</span><span>换设备、修改主密码或生物识别凭据失效后，需要重新开启。</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 备份预览与恢复 ==================== -->
+<div class="sheet hidden" id="sheet-import">
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <button class="text-btn" id="import-cancel">取消</button>
+      <h2 id="import-heading">恢复备份</h2>
+      <span></span>
+    </div>
+    <div class="sheet-body">
+      <p class="s-desc" id="import-summary" role="status" aria-live="polite">请选择备份文件并验证备份密码。</p>
+      <div class="import-preview" id="import-preview" aria-label="备份内容预览"></div>
+      <p class="s-desc">合并会保留当前记录；替换会以备份内容为准。确认前不会修改当前密码箱。</p>
+      <div class="import-actions">
+        <button class="btn btn-primary" id="import-merge" disabled>合并到当前密码箱</button>
+        <button class="btn btn-soft" id="import-replace" disabled>替换当前密码箱</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sheet hidden" id="sheet-recovery">
+  <div class="sheet-panel compact">
+    <div class="sheet-head">
+      <span></span><h2 id="recovery-heading">密码箱暂时无法打开</h2><span></span>
+    </div>
+    <div class="sheet-body">
+      <p class="confirm-desc" id="recovery-message" role="alert">原有密文已保留。请先重试，或导出故障资料后再处理。</p>
+      <button class="btn btn-primary btn-block" id="recovery-retry">重新尝试打开</button>
+      <button class="btn btn-soft btn-block" id="recovery-export">导出原始密文</button>
+      <button class="btn btn-danger-ghost btn-block" id="recovery-reset">重置此设备的密码箱</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 确认弹窗 ====================
+     以前这类"你确定吗"用的是浏览器自带的 confirm()。
+     但原生弹窗有个致命毛病：页面要是被嵌在别人家的 iframe 里
+     （带 sandbox、又没给 allow-modals），浏览器会一声不吭地把它吃掉，
+     confirm() 直接返回 false —— 于是按钮点了像没点。
+     所以改成应用自己画一个，它只是普通 DOM，到哪儿都能出来。
+     放在最后一层（DOM 顺序靠后 = 盖在别的弹层上面）。 -->
+<div class="sheet hidden" id="sheet-confirm">
+  <div class="sheet-backdrop" data-confirm-cancel></div>
+  <div class="sheet-panel compact">
+    <div class="sheet-head">
+      <span></span>
+      <h2 id="confirm-title">确认一下</h2>
+      <span></span>
+    </div>
+    <div class="sheet-body">
+      <p class="confirm-desc" id="confirm-desc"></p>
+      <div class="confirm-actions">
+        <button class="btn btn-soft btn-block" id="confirm-cancel">取消</button>
+        <button class="btn btn-primary btn-block" id="confirm-ok">确定</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="exit-prompt" class="exit-prompt hidden" role="status" aria-live="polite" aria-atomic="true">再按一次退出</div>
+<div id="mask" class="mask hidden" role="status" aria-label="正在处理"></div>
+
+<script src="app.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

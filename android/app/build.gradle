@@ -1,0 +1,138 @@
+// 密码箱 Android 应用模块
+//
+// 安全设计的核心：清单里【没有 android.permission.INTERNET】。
+// 没有它，安卓系统在内核层面就不会给这个进程分配网络 socket ——
+// 应用在物理上无法联网，代码写错也发不出去。
+// 唯一声明的权限是 USE_BIOMETRIC，只用于弹出系统的指纹 / 面容界面。
+plugins {
+    id 'com.android.application'
+}
+
+// 前端源码目录（android-app 的同级目录 password-vault）
+def webDir = rootProject.file('../web')
+// 打包用的中转目录（只放前端真正需要的文件）
+def webAssetsDir = layout.buildDirectory.dir('web-assets')
+
+// ---------------------------------------------------------------
+// 构建前把前端"挑"进 build/web-assets。
+//
+// 为什么需要这一步：password-vault 目录里除了前端文件，还放着
+// 下载页 download.html 和 APK 安装包本身。如果直接把该目录当 assets，
+// 会把 142 KB 的安装包再打包进 APK 里（体积翻倍）。
+//
+// 这里用 Sync（会清理目标目录）而不是 Copy，避免删掉文件后残留。
+// ---------------------------------------------------------------
+def prepareWebAssets = tasks.register('prepareWebAssets', Sync) {
+    from(webDir) {
+        include 'index.html'
+        include 'app.js'
+        include 'ui.js'
+        include 'style.css'
+        include 'sw.js'
+        include 'manifest.webmanifest'
+        include 'icons/**'
+    }
+    into webAssetsDir
+}
+
+android {
+    namespace 'com.tong.passwordvault'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.tong.passwordvault'
+        // 29 = Android 10。系统级生物识别 API 从这一版开始才有，
+        // 用它可以同时支持指纹和面容，也不再用已废弃的旧接口。
+        minSdk 29
+        targetSdk 34
+        versionCode 13
+        versionName '4.3.3'
+    }
+
+    signingConfigs {
+        release {
+            storeFile System.getenv('VAULT_KEYSTORE_PATH') ? file(System.getenv('VAULT_KEYSTORE_PATH')) : null
+            storePassword System.getenv('VAULT_STORE_PASSWORD')
+            keyAlias System.getenv('VAULT_KEY_ALIAS')
+            keyPassword System.getenv('VAULT_KEY_PASSWORD')
+        }
+    }
+
+    buildTypes {
+        release {
+            // 开启 R8 代码压缩 + 混淆：类名、方法名、字段名全部被重命名，
+            // 反编译出来的东西可读性大幅下降（这不影响安全强度本身 ——
+            // 安全靠的是密码学，不是把代码藏起来，但能抬高逆向的门槛）。
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                    'proguard-rules.pro'
+            signingConfig signingConfigs.release
+        }
+        debug {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            // 指向"挑过的"中转目录，前端改完重新 build 即生效
+            assets.srcDirs = [webAssetsDir.get().asFile]
+            res.srcDirs = ['src/main/res']
+        }
+    }
+
+    packaging {
+        resources.excludes += ['META-INF/*.kotlin_module', 'DebugProbesKt.bin']
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+// 只引入一个库：官方的生物识别兼容层。
+// 平台自带的 BiometricPrompt 在新版 SDK 里已经不对外开放，
+// 官方推荐的替代就是它 —— 同时支持指纹和面容，且不申请任何额外权限。
+//
+// 除此之外没有任何第三方依赖：少一个库，就少一份未知权限、
+// 少一份被第三方代码碰数据的可能。分享文件所需的能力由项目内自带的 ShareProvider 提供。
+dependencies {
+    implementation 'androidx.biometric:biometric:1.1.0'
+}
+
+// ---------------------------------------------------------------
+// 把同步任务挂到所有会消费 assets 的任务前面。
+// 注意要排除 prepareWebAssets 自己 —— 它的名字里也含 "Assets"，
+// 不排除就会变成依赖自己，直接报循环依赖。
+// ---------------------------------------------------------------
+tasks.matching {
+    (it.name.contains('Assets') || it.name == 'preBuild') && it.name != 'prepareWebAssets'
+}.configureEach {
+    dependsOn prepareWebAssets
+}
+
+// 构建前校验前端文件齐不齐
+tasks.register('checkWebDir') {
+    doFirst {
+        if (!webDir.exists()) {
+            throw new GradleException("找不到前端目录: ${webDir}")
+        }
+        ['index.html', 'app.js', 'style.css'].each { f ->
+            if (!new File(webDir, f).exists()) {
+                throw new GradleException("前端缺少文件: ${f}")
+            }
+        }
+        println "前端目录: ${webDir}"
+    }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn 'checkWebDir'
+}
